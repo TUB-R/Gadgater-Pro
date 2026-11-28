@@ -1,5 +1,7 @@
 package top.wsdx233.gadgeter.ui
 
+import android.os.Build
+
 import android.util.Log
 
 import android.graphics.drawable.Icon
@@ -42,6 +44,8 @@ import org.json.JSONArray
 import top.wsdx233.gadgeter.R
 import top.wsdx233.gadgeter.util.AppExtractor
 import top.wsdx233.gadgeter.util.AppInfo
+import top.wsdx233.gadgeter.gadget.GadgetDownloader
+import top.wsdx233.gadgeter.gadget.GadgetLibrary
 import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
@@ -49,6 +53,21 @@ import java.net.URL
 
 private const val PREFS_NAME = "gadgeter_config"
 private const val KEY_GADGET_CONFIG = "gadget_config_json"
+
+/** 递归统计目录/文件体积（字节） */
+private fun dirSize(file: File?): Long {
+    if (file == null || !file.exists()) return 0L
+    if (file.isFile) return file.length()
+    return file.listFiles()?.sumOf { dirSize(it) } ?: 0L
+}
+
+/** 体积人类可读化 */
+private fun formatSize(bytes: Long): String = when {
+    bytes >= 1L shl 30 -> String.format(java.util.Locale.US, "%.1f GB", bytes / (1L shl 30).toDouble())
+    bytes >= 1L shl 20 -> String.format(java.util.Locale.US, "%.1f MB", bytes / (1L shl 20).toDouble())
+    bytes >= 1L shl 10 -> String.format(java.util.Locale.US, "%.0f KB", bytes / (1L shl 10).toDouble())
+    else -> "$bytes B"
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -59,6 +78,16 @@ fun HomeScreen(onStartProcessing: (String) -> Unit) {
     var installedApps by remember { mutableStateOf(emptyList<AppInfo>()) }
     var showAppDialog by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
+    // ===== 缓存体积显示：清理按钮左侧的括号 =====
+    var cacheSizeText by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) {
+        while (true) {
+            cacheSizeText = withContext(Dispatchers.IO) {
+                formatSize(dirSize(context.cacheDir))
+            }
+            kotlinx.coroutines.delay(2000L)
+        }
+    }
     
     val defaultConfig = """
 {
@@ -73,11 +102,16 @@ fun HomeScreen(onStartProcessing: (String) -> Unit) {
     var gadgetConfig by remember { mutableStateOf(defaultConfig) }
 
     var selectedTab by remember { mutableIntStateOf(0) }
-    var fridaVersion by remember { mutableStateOf("17.7.3") }
+    var fridaVersion by remember { mutableStateOf("17.27.4") }
     var fridaVersions by remember { mutableStateOf(emptyList<String>()) }
     var isFetchingVersions by remember { mutableStateOf(false) }
     var showVersionsDialog by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
+    var showLibrary by remember { mutableStateOf(false) }
+    var showOverwriteDialog by remember { mutableStateOf(false) }
+    var overwriteMsg by remember { mutableStateOf("") }
+    var overwriteConfirmed by remember { mutableStateOf(false) }
+    var overwriteHits by remember { mutableStateOf(listOf<Pair<String, File>>()) }
     
     var isConfigVisible by remember { mutableStateOf(false) }
     var fridaLocalPath by remember { mutableStateOf("") }
@@ -126,6 +160,32 @@ fun HomeScreen(onStartProcessing: (String) -> Unit) {
             showSoNameWarningDialog = true
             return
         }
+
+        // Library check: online mode + same version already in library
+        // -> ask user: overwrite via network, or use the local one.
+        if (selectedTab == 0 && !overwriteConfirmed) {
+            // Check EVERY candidate arch against the library (exact match).
+            val candidateArchs = if (archMode == 1 && selectedArchitectures.isNotEmpty()) {
+                selectedArchitectures.toList()
+            } else {
+                Build.SUPPORTED_ABIS.filter { it in allArchitectures }.distinct()
+            }
+            val hits = candidateArchs.mapNotNull { arch ->
+                GadgetLibrary.findExisting(context, fridaVersion, arch)?.let { arch to it }
+            }
+            val mappingFile = File(context.cacheDir, "gadget_local_archs.txt")
+            if (hits.isEmpty()) {
+                // Nothing matched: drop stale mapping from a previous run
+                // so old choices can't leak into this injection.
+                if (mappingFile.exists()) mappingFile.delete()
+            } else {
+                overwriteHits = hits
+                overwriteMsg = hits.joinToString("\n") { (arch, f) -> "$arch: ${f.name}" }
+                pendingApkPath = apkPath
+                showOverwriteDialog = true
+                return
+            }
+        }
         
         coroutineScope.launch {
             File(context.cacheDir, "gadget_config.json").writeText(gadgetConfig)
@@ -151,6 +211,7 @@ fun HomeScreen(onStartProcessing: (String) -> Unit) {
             }
             
             onStartProcessing(apkPath)
+            overwriteConfirmed = false
         }
     }
 
@@ -182,46 +243,22 @@ fun HomeScreen(onStartProcessing: (String) -> Unit) {
         }
     }
     
-    fun fetchFridaVersions() {
-        Log.d("HomeScreen", "fetchFridaVersions: called, current versions empty: ${fridaVersions.isEmpty()}")
+        fun fetchFridaVersions() {
+        // Uses GadgetDownloader.fetchVersions():
+        // tries GitHub API through gh-proxy.org mirrors first,
+        // falls back to a built-in version list so the dialog
+        // always has content to show.
         if (fridaVersions.isNotEmpty()) {
             showVersionsDialog = true
             return
         }
         isFetchingVersions = true
         coroutineScope.launch(Dispatchers.IO) {
-            try {
-                val url = URL("https://api.github.com/repos/frida/frida/releases?per_page=1000")
-                Log.d("HomeScreen", "fetchFridaVersions: fetching from ${url}")
-                val conn = url.openConnection() as HttpURLConnection
-                conn.requestMethod = "GET"
-                conn.setRequestProperty("Accept", "application/vnd.github.v3+json")
-                conn.setRequestProperty("User-Agent", "Gadgeter-App")
-                val responseCode = conn.responseCode
-                Log.d("HomeScreen", "fetchFridaVersions: response code: $responseCode")
-                if (responseCode == 200) {
-                    val text = conn.inputStream.bufferedReader().readText()
-                    Log.d("HomeScreen", "fetchFridaVersions: read ${text.length} chars")
-                    val jsonArray = JSONArray(text)
-                    val versions = mutableListOf<String>()
-                    for (i in 0 until jsonArray.length()) {
-                        val v = jsonArray.getJSONObject(i).getString("tag_name")
-                        versions.add(v)
-                    }
-                    Log.d("HomeScreen", "fetchFridaVersions: found ${versions.size} versions")
-                    withContext(Dispatchers.Main) {
-                        fridaVersions = versions
-                        isFetchingVersions = false
-                        showVersionsDialog = true
-                        Log.d("HomeScreen", "fetchFridaVersions: dialog should be showing now")
-                    }
-                } else {
-                    Log.e("HomeScreen", "fetchFridaVersions: Failed with code $responseCode")
-                    withContext(Dispatchers.Main) { isFetchingVersions = false }
-                }
-            } catch (e: Exception) {
-                Log.e("HomeScreen", "fetchFridaVersions: error", e)
-                withContext(Dispatchers.Main) { isFetchingVersions = false }
+            val versions = GadgetDownloader.fetchVersions()
+            withContext(Dispatchers.Main) {
+                fridaVersions = versions
+                isFetchingVersions = false
+                showVersionsDialog = true
             }
         }
     }
@@ -264,6 +301,15 @@ fun HomeScreen(onStartProcessing: (String) -> Unit) {
                 title = { Text(stringResource(R.string.app_name), fontWeight = FontWeight.Bold) },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
                 actions = {
+                    if (cacheSizeText.isNotEmpty()) {
+                        Text(
+                            text = cacheSizeText,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.align(Alignment.CenterVertically)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                    }
                     IconButton(onClick = {
                         coroutineScope.launch {
                             try {
@@ -272,6 +318,7 @@ fun HomeScreen(onStartProcessing: (String) -> Unit) {
                                         file.deleteRecursively()
                                     }
                                 }
+                                cacheSizeText = formatSize(0L)
                                 snackbarHostState.showSnackbar(cacheClearedMsg)
                             } catch (e: Exception) {
                                 snackbarHostState.showSnackbar(cacheClearFailedMsg)
@@ -317,9 +364,8 @@ fun HomeScreen(onStartProcessing: (String) -> Unit) {
             Spacer(modifier = Modifier.height(24.dp))
             
             val tabs = listOf(
-                stringResource(R.string.remote_download),
-                stringResource(R.string.manual_specification),
-                stringResource(R.string.built_in_app)
+                stringResource(R.string.source_online),
+                stringResource(R.string.source_local)
             )
             
             TabRow(
@@ -369,18 +415,23 @@ fun HomeScreen(onStartProcessing: (String) -> Unit) {
                             )
                         }
                         1 -> {
-                            OutlinedTextField(
-                                value = fridaLocalPath,
-                                onValueChange = { fridaLocalPath = it },
-                                label = { Text(stringResource(R.string.local_gadget_path)) },
-                                modifier = Modifier.fillMaxWidth(),
-                                trailingIcon = {
-                                    IconButton(onClick = { gadgetLauncher.launch("*/*") }) {
-                                        Icon(Icons.Default.Search, contentDescription = "Select Local Gadget")
-                                    }
-                                },
-                                singleLine = true
-                            )
+                            // Library picker: opens the unified gadget library
+                            // (built-in + downloaded + user-imported).
+                            // No storage permission is ever needed.
+                            Button(
+                                onClick = { showLibrary = true },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Gadgater/本地")
+                            }
+                            if (fridaLocalPath.isNotBlank()) {
+                                Text(
+                                    stringResource(R.string.selected_file, fridaLocalPath.substringAfterLast('/')),
+                                    fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(top = 4.dp)
+                                )
+                            }
                         }
                         2 -> {
                             Card(
@@ -729,6 +780,49 @@ fun HomeScreen(onStartProcessing: (String) -> Unit) {
                 }
             },
             shape = RoundedCornerShape(24.dp)
+        )
+    }
+
+    if (showOverwriteDialog) {
+        AlertDialog(
+            onDismissRequest = { showOverwriteDialog = false },
+            title = { Text(stringResource(R.string.overwrite_title)) },
+            text = { Text(overwriteMsg) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showOverwriteDialog = false
+                    // Overwrite via network: drop the local-arch mapping.
+                    File(context.cacheDir, "gadget_local_archs.txt").delete()
+                    val p = pendingApkPath
+                    pendingApkPath = null
+                    overwriteConfirmed = true
+                    if (p != null) processWithConfig(p)
+                }) { Text(stringResource(R.string.overwrite_download)) }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    showOverwriteDialog = false
+                    // Use local for every matched arch; arches without a
+                    // local file still go through network download.
+                    val mapping = overwriteHits.joinToString(",") { (arch, f) -> "$arch=${f.absolutePath}" }
+                    File(context.cacheDir, "gadget_local_archs.txt").writeText(mapping)
+                    val p = pendingApkPath
+                    pendingApkPath = null
+                    overwriteConfirmed = true
+                    if (p != null) processWithConfig(p)
+                }) { Text(stringResource(R.string.use_local)) }
+            }
+        )
+    }
+
+    if (showLibrary) {
+        GadgetLibrarySheet(
+            onClose = { showLibrary = false },
+            onSelect = { file ->
+                fridaLocalPath = file.absolutePath
+                customSoName = file.name
+                showLibrary = false
+            }
         )
     }
 

@@ -15,3 +15,7 @@
 local.properties
 
 /app/release/*
+# local backup / editor leftovers
+.backup/
+*.bak
+*.bak-*

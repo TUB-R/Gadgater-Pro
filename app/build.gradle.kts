@@ -46,6 +46,9 @@ dependencies {
     implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.material3)
+
+    // AppCompat (per-app language / setApplicationLocales)
+    implementation("androidx.appcompat:appcompat:1.6.1")
     
     // BouncyCastle 签名
     implementation("org.bouncycastle:bcprov-jdk15on:1.70")

@@ -1,23 +1,67 @@
 package top.wsdx233.gadgeter
 
+import android.content.Context
 import android.os.Bundle
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
+import androidx.core.os.LocaleListCompat
+import top.wsdx233.gadgeter.ui.OnboardingScreen
 
-class MainActivity : ComponentActivity() {
+class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+                // Crash capture: write stack trace to a user-visible file
+        Thread.setDefaultUncaughtExceptionHandler { t, e ->
+            try {
+                val f = java.io.File(getExternalFilesDir(null), "crash.txt")
+                f.appendText("\n==== ${System.currentTimeMillis()} ====" + "\n" +
+                    android.util.Log.getStackTraceString(e))
+            } catch (_: Exception) {}
+            val def = Thread.getDefaultUncaughtExceptionHandler()
+            def?.uncaughtException(t, e)
+        }
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+
+        // Apply saved per-app locale before composing (pre-Android 13 support)
+        val prefs = getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
+        val savedLang = prefs.getString("app_language", null)
+        if (savedLang != null) {
+            AppCompatDelegate.setApplicationLocales(
+                LocaleListCompat.forLanguageTags(savedLang)
+            )
+        }
+
         setContent {
             GadgeterTheme {
-                AppNavigation()
+                var onboardingDone by remember {
+                    mutableStateOf(prefs.getBoolean("onboarding_done", false))
+                }
+                if (!onboardingDone) {
+                    OnboardingScreen(onFinish = { lang ->
+                        prefs.edit()
+                            .putBoolean("onboarding_done", true)
+                            .putString("app_language", lang)
+                            .apply()
+                        AppCompatDelegate.setApplicationLocales(
+                            LocaleListCompat.forLanguageTags(lang)
+                        )
+                        onboardingDone = true
+                    })
+                } else {
+                    AppNavigation()
+                }
             }
         }
     }

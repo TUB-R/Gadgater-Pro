@@ -45,43 +45,8 @@ object ApkUtils {
     }
 
     fun zip(sourceDirectory: File, zipFilePath: File, listener: ProgressListener) {
-        val files = sourceDirectory.walkTopDown().filter { it.isFile }.toList()
-        val total = files.size
-        var count = 0
-        ZipOutputStream(FileOutputStream(zipFilePath)).use { zipOut ->
-            for (file in files) {
-                // Ensure STORED for uncompressed files like .so, .png, resources.arsc maybe?
-                // For simplicity we will just DEFLATE all, but V2 signature and zipalign might require certain things.
-                // It's safer to just DEFLATE everything except some pre-compressed.
-                val name = file.toRelativeString(sourceDirectory).replace("\\", "/")
-                val entry = ZipEntry(name)
-                // If it's a resources.arsc or already compressed media, ideally store.
-                if (name == "resources.arsc" || name.endsWith(".png") || name.endsWith(".jpg")) {
-                    entry.method = ZipEntry.STORED
-                    entry.size = file.length()
-                    entry.compressedSize = file.length()
-                    val crc = java.util.zip.CRC32()
-                    file.inputStream().use { input ->
-                        val buffer = ByteArray(8192) // 8KB 的缓冲区
-                        var bytesRead: Int
-                        while (input.read(buffer).also { bytesRead = it } != -1) {
-                            crc.update(buffer, 0, bytesRead) // 分块更新 CRC
-                        }
-                        entry.crc = crc.value
-                    }
-                }
-
-                zipOut.putNextEntry(entry)
-                file.inputStream().use { it.copyTo(zipOut) }
-                zipOut.closeEntry()
-                
-                count++
-                if (count % 100 == 0) {
-                    listener.onProgress("Repacking... $count / $total", count.toFloat() / total.toFloat())
-                }
-            }
-            listener.onProgress("Repacking complete", 1.0f)
-        }
+        // 委托给 ZipAligner：4字节对齐 + .so 16KB页对齐 + .so 强制 STORED
+        ZipAligner.zipAligned(sourceDirectory, zipFilePath, listener)
     }
 
     fun findAppConfig(apkPath: File): AppConfig {
@@ -92,9 +57,19 @@ object ApkUtils {
                 val manifestXml = apkFile.manifestXml
                 val appClassMatch = Regex("""<application[^>]*android:name="([^"]+)"""").find(manifestXml)
                 applicationName = appClassMatch?.groupValues?.get(1)
-                
-                val activityMatch = Regex("""<activity[^>]*android:name="([^"]+)"""").find(manifestXml)
-                mainActivityName = activityMatch?.groupValues?.get(1)
+
+                // 关键：优先定位带 MAIN + LAUNCHER 的入口 Activity（用户点图标真正打开的那个），
+                // 找不到才退回"第一个 <activity>"。否则带广告/推送 SDK 的包很容易被注入到
+                // 永不加载的组件里，表现为"注入成功但 Frida 连不上"。
+                val activityBlock = Regex("""<activity\b[\s\S]*?</activity>|<activity\b[^>]*/>""")
+                val launcherBlock = activityBlock.findAll(manifestXml).firstOrNull { block ->
+                    block.value.contains("android.intent.category.LAUNCHER") &&
+                        block.value.contains("android.intent.action.MAIN")
+                }
+                val pickedBlock = launcherBlock?.value
+                    ?: Regex("""<activity\b[^>]*>""").find(manifestXml)?.value
+                mainActivityName = pickedBlock
+                    ?.let { Regex("""android:name\s*=\s*"([^"]+)"""").find(it)?.groupValues?.get(1) }
             }
         } catch (e: Exception) {
             e.printStackTrace()
