@@ -1,6 +1,6 @@
 <div align="center">
-  <img src="preview/icon.png" alt="Gadgeter Icon" width="128" height="128" />
-  <h1>Gadgeter <sub><i>(TUB-R fork)</i></sub></h1>
+  <img src="preview/icon.png" alt="Gadgater Pro Icon" width="128" height="128" />
+  <h1>Gadgater Pro</h1>
   <p>An on-device Android APK patching tool for automating Frida Gadget injection.</p>
 </div>
 
@@ -10,10 +10,10 @@
 
 ---
 
-**Gadgeter** is a fork of [wsdx233/Gadgater](https://github.com/wsdx233/Gadgater), maintained here at
+**Gadgater Pro** is a fork of [wsdx233/Gadgater](https://github.com/wsdx233/Gadgater), maintained here at
 [TUB-R/Gadgater-Pro](https://github.com/TUB-R/Gadgater-Pro).
 
-The core idea is unchanged: pick an APK and Gadgeter will unpack it, inject the **Frida Gadget**,
+The core idea is unchanged: pick an APK and Gadgater Pro will unpack it, inject the **Frida Gadget**,
 patch the SMALI entry point, fix up `AndroidManifest.xml`, repackage, align and sign it — all
 **directly on the device**, no PC required.
 
@@ -31,7 +31,7 @@ This branch keeps that pipeline and rebuilds the unreliable parts around it. The
   release list pulled from the GitHub API with a built-in fallback list, per-version cache names.
 - **Real INTERNET permission detection** — a self-contained **binary AXML parser**
   (`AxmlManifest`) reads the manifest the same way `PackageParser` does: string pool +
-  `START_ELEMENT` attributes. No more "this app clearly has INTERNET but Gadgeter says it doesn't"
+  `START_ELEMENT` attributes. No more "this app clearly has INTERNET but Gadgater Pro says it doesn't"
   caused by a text decompiler dropping nodes.
 - **Two ways to add INTERNET** — replace a low-risk permission in place (zero structural risk),
   or, when the manifest has no `uses-permission` at all (common with Godot exports),
@@ -42,7 +42,7 @@ This branch keeps that pipeline and rebuilds the unreliable parts around it. The
 - **Both locales, switchable in-app** — `values/` is Chinese by default, `values-en/` English,
   switchable via AppCompat per-app locale on first-run onboarding or later.
 - **Small quality-of-life things** — live cache size next to the clear-cache button, crash
-  stack traces written to `Android/data/top.wsdx233.gadgeter/files/crash.txt`, and a full
+  stack traces written to `Android/data/tub.f.gadget.pro/files/crash.txt`, and a full
   "declared permissions" line in the processing log.
 
 ### Screenshots
@@ -84,7 +84,7 @@ This branch keeps that pipeline and rebuilds the unreliable parts around it. The
 
 ### Disclaimer
 
-Gadgeter is intended for **legitimate security research, interoperability testing and debugging
+Gadgater Pro is intended for **legitimate security research, interoperability testing and debugging
 of applications you own or are explicitly authorized to analyze**. Do not use it to modify or
 redistribute software you have no rights to. You are responsible for complying with the laws and
 the terms of service that apply to you.

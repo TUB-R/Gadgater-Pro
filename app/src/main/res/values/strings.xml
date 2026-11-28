@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Gadgeter</string>
+    <string name="app_name">Gadgater Pro</string>
     <string name="inject_gadget_title">注入 Frida Gadget</string>
     <string name="inject_gadget_desc">选择一个 APK 让其成为可调试的艺术品，全程自动化且即刻可用。</string>
     <string name="custom_so_name">自定义 so 库名</string>

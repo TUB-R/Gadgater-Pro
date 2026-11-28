@@ -1,6 +1,6 @@
 <div align="center">
-  <img src="preview/icon.png" alt="Gadgeter Icon" width="128" height="128" />
-  <h1>Gadgeter <sub><i>（TUB-R 分支）</i></sub></h1>
+  <img src="preview/icon.png" alt="Gadgater Pro Icon" width="128" height="128" />
+  <h1>Gadgater Pro</h1>
   <p>一款运行在 Android 设备上的自动化 Frida Gadget 注入补丁工具。</p>
 </div>
 
@@ -10,10 +10,10 @@
 
 ---
 
-**Gadgeter** 是 [wsdx233/Gadgater](https://github.com/wsdx233/Gadgater) 的二次开发分支，
+**Gadgater Pro** 是 [wsdx233/Gadgater](https://github.com/wsdx233/Gadgater) 的二次开发分支，
 本分支维护在 [TUB-R/Gadgater-Pro](https://github.com/TUB-R/Gadgater-Pro)。
 
-核心思路保持不变：选择一个 APK，Gadgeter 会解包、注入 **Frida Gadget**、在 SMALI 层修补入口、
+核心思路保持不变：选择一个 APK，Gadgater Pro 会解包、注入 **Frida Gadget**、在 SMALI 层修补入口、
 处理 `AndroidManifest.xml`、重打包、对齐并签名，**全程在设备本地完成**，不需要电脑。
 
 本分支保留了上述流水线，并把其中不可靠的部分重做了一遍。改进重点是
@@ -40,7 +40,7 @@
 - **双语可在应用内切换** —— `values/` 为中文默认，`values-en/` 英文，
   首次启动引导或设置中通过 AppCompat per-app locale 切换。
 - **一些顺手的小事** —— 清除缓存按钮旁实时显示缓存体积；崩溃堆栈写入
-  `Android/data/top.wsdx233.gadgeter/files/crash.txt`；处理日志输出完整的已声明权限列表。
+  `Android/data/tub.f.gadget.pro/files/crash.txt`；处理日志输出完整的已声明权限列表。
 
 ### 📱 屏幕截图
 

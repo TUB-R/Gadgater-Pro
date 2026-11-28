@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Gadgeter</string>
+    <string name="app_name">Gadgater Pro</string>
     <string name="inject_gadget_title">Inject Frida Gadget</string>
     <string name="inject_gadget_desc">Select an APK to transform into a debuggable masterpiece, automated and ready to go.</string>
     <string name="custom_so_name">Custom .so Name</string>

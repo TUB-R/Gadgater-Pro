@@ -4,17 +4,17 @@ plugins {
 }
 
 android {
-    namespace = "top.wsdx233.gadgeter"
+    namespace = "tub.f.gadget.pro"
     compileSdk {
         version = release(36)
     }
 
     defaultConfig {
-        applicationId = "top.wsdx233.gadgeter"
+        applicationId = "tub.f.gadget.pro"
         minSdk = 24
         targetSdk = 36
-        versionCode = 20260301
-        versionName = "0.1.2"
+        versionCode = 20261128
+        versionName = "0.1.3"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
