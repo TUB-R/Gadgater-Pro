@@ -25,7 +25,7 @@ fun OnboardingScreen(
 ) {
     val pages = listOf(
         Triple(
-            "Gadgater Pro",
+            "Gadgater-Pro",
             "向目标 APK 无痛注入 Frida Gadget。\nInject Frida Gadget into any APK — no root needed.",
             "🛠"
         ),
